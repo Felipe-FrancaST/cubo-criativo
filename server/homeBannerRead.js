@@ -6,12 +6,47 @@ export const DEFAULT_BANNER = {
   mobile_image_url: '/images/banner_base.jpg',
 }
 
+// O SDK pode devolver erros serializados como "{}" ou encapsular a resposta HTTP.
+function usefulMessage(value) {
+  return typeof value === 'string' && value.trim() && !/^(\{\s*\}|\[object Object\]|unknown error)$/i.test(value.trim())
+    ? value.trim() : ''
+}
+
+export function storageErrorDetail(error) {
+  const original = error?.originalError || error?.cause
+  const status = Number(error?.statusCode || error?.status || original?.statusCode || original?.status) || undefined
+  const code = usefulMessage(error?.code) || usefulMessage(error?.error) || usefulMessage(original?.code)
+  const message = usefulMessage(error?.message) || usefulMessage(original?.message) || usefulMessage(error?.error) || usefulMessage(error)
+  return { status, code, message }
+}
+
 export function missingStorageObject(error) {
-  const status = Number(error?.statusCode || error?.status || error?.originalError?.status)
-  if (status === 401 || status === 403 || status >= 500) return false
-  const code = String(error?.code || error?.error || error?.originalError?.code || '').toLowerCase().replace(/[^a-z]/g, '')
-  return status === 404 || ['notfound', 'nosuchkey', 'nosuchbucket', 'objectnotfound', 'bucketnotfound'].includes(code) ||
-    /not found|does not exist|no such (key|bucket)/i.test(String(error?.message || ''))
+  const { status, code, message } = storageErrorDetail(error)
+  if (status === 401 || status === 403 || status >= 500 || /access denied|permission|unauthori[sz]ed|not authori[sz]ed|forbidden|do not have access|no access/i.test(message)) return false
+  const normalizedCode = code.toLowerCase().replace(/[^a-z]/g, '')
+  return status === 404 || ['notfound', 'nosuchkey', 'nosuchbucket', 'objectnotfound', 'bucketnotfound'].includes(normalizedCode) ||
+    /not found|does not exist|no such (key|bucket)/i.test(message)
+}
+
+// Consulta alternativa apenas no servidor. Não usa URL fornecida pelo navegador
+// e nunca envia as credenciais ao cliente. Não segue redirecionamentos.
+export async function downloadBannerDirect({
+  origin = process.env.SUPABASE_URL,
+  key = process.env.SUPABASE_SERVICE_ROLE_KEY,
+  fetcher = fetch,
+} = {}) {
+  if (!origin || !key) throw new Error('Configuração de acesso ao Storage ausente.')
+  const url = new URL(`/storage/v1/object/authenticated/${BUCKET}/${CONFIG_PATH}`, origin)
+  const response = await fetcher(url, {
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Cache-Control': 'no-cache' },
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
+  })
+  if (response.ok) return { data: await response.blob() }
+  let body = {}
+  try { body = await response.json() || {} } catch { /* Resposta não JSON. */ }
+  // O Storage legado pode responder HTTP 400 com o status real no JSON.
+  const status = response.status === 400 ? (Number(body.statusCode) || response.status) : response.status
+  return { error: { statusCode: status, code: body.code || body.error, message: usefulMessage(body.message) || usefulMessage(body.error) || `Storage HTTP ${response.status}` } }
 }
 
 function isBannerImage(value) {
@@ -20,10 +55,33 @@ function isBannerImage(value) {
 
 export class InvalidBannerConfig extends Error {}
 
-export async function readBanner(sb) {
-  const { data, error } = await sb.storage.from(BUCKET).download(CONFIG_PATH)
+export async function readBanner(sb, { downloadFallback } = {}) {
+  let result
+  try { result = await sb.storage.from(BUCKET).download(CONFIG_PATH) }
+  catch (error) { result = { error } }
+  if (result.error && !missingStorageObject(result.error) && downloadFallback) {
+    const { status, message } = storageErrorDetail(result.error)
+    // Não contorna uma negativa de acesso explícita. Recupera erros opacos
+    // e respostas 400 sem diagnóstico confiável do SDK.
+    if ((!status || status === 400) && !/access denied|permission|unauthori[sz]ed|not authori[sz]ed|forbidden|do not have access|no access/i.test(message)) {
+      result = await downloadFallback()
+    }
+  }
+  const { data, error } = result
   if (error) {
     if (missingStorageObject(error)) return null
+    const { status, message } = storageErrorDetail(error)
+    // Caso a resposta continue opaca, confirme a ausência pelo índice do
+    // Storage com a service role. Nunca conclua ausência se a listagem falhar
+    // ou se o arquivo existir. A pasta pode ainda não ter sido criada.
+    if ((!status || status === 400) && !/access denied|permission|unauthori[sz]ed|not authori[sz]ed|forbidden|do not have access|no access/i.test(message)) {
+      const bucket = sb.storage.from(BUCKET)
+      if (typeof bucket.list === 'function') {
+        const listed = await bucket.list('home-banners', { search: 'config.json', limit: 100 })
+        if (!listed.error && Array.isArray(listed.data) && listed.data.length < 100 &&
+            !listed.data.some((item) => item.name === 'config.json')) return null
+      }
+    }
     throw error
   }
   if (!data) return null
@@ -56,10 +114,11 @@ export async function readLegacyBanner(sb) {
 
 function reportBannerFailure(stage, error) {
   // Não enviar detalhes de infraestrutura ao visitante.
-  console.warn(`[home-banner] ${stage}:`, error?.code || error?.statusCode || error?.name || 'unknown', error?.message || '')
+  const { status, code, message } = storageErrorDetail(error)
+  console.warn(`[home-banner] ${stage}:`, status || '', code || error?.name || 'unknown', message || 'Sem detalhes do Storage')
 }
 
-export async function resolvePublicBanner(getClient, report = reportBannerFailure) {
+export async function resolvePublicBanner(getClient, report = reportBannerFailure, options = {}) {
   let degraded = false
   let sb
   try { sb = getClient() }
@@ -69,7 +128,7 @@ export async function resolvePublicBanner(getClient, report = reportBannerFailur
     return { banner: null, source: 'client-fallback', degraded: true }
   }
   try {
-    const banner = await readBanner(sb)
+    const banner = await readBanner(sb, options)
     if (banner) return { banner, source: 'storage', degraded }
   } catch (error) {
     degraded = true
@@ -86,9 +145,9 @@ export async function resolvePublicBanner(getClient, report = reportBannerFailur
   return { banner: { ...DEFAULT_BANNER }, source: 'default', degraded }
 }
 
-export async function readAdminBanner(sb) {
+export async function readAdminBanner(sb, options = {}) {
   try {
-    const config = await readBanner(sb)
+    const config = await readBanner(sb, options)
     if (config) return config
   } catch (error) {
     // Permite reparar uma configuração inválida pelo painel. Erros de acesso

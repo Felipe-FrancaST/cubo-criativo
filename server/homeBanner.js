@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { supabaseAdmin } from './supabase.js'
 import { requireAdmin, ADMIN_LEVEL } from './admin/adminAuth.js'
 
-import { BUCKET, CONFIG_PATH, DEFAULT_BANNER, missingStorageObject, resolvePublicBanner, readAdminBanner } from './homeBannerRead.js'
+import { BUCKET, CONFIG_PATH, DEFAULT_BANNER, missingStorageObject, resolvePublicBanner, readAdminBanner, downloadBannerDirect, storageErrorDetail } from './homeBannerRead.js'
 export { DEFAULT_BANNER } from './homeBannerRead.js'
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 export const MAX_BANNER_BYTES = 8 * 1024 * 1024
@@ -66,8 +66,9 @@ async function ensureBucket(sb, requiredMime) {
   }
 }
 function adminBannerFailure(res, stage, error) {
-  const detail = String(error?.message || error?.error || 'Falha inesperada').slice(0, 400)
-  console.error('[home-banner/admin]', stage, error?.code || error?.statusCode || error?.status || '', detail)
+  const { status, code, message } = storageErrorDetail(error)
+  const detail = [message || 'O armazenamento não retornou detalhes da falha.', status ? `HTTP ${status}` : '', code].filter(Boolean).join(' — ').slice(0, 400)
+  console.error('[home-banner/admin]', stage, status || '', code || error?.name || '', detail)
   const messages = {
     read: 'Não foi possível carregar a configuração atual dos banners.',
     bucket: 'Não foi possível preparar o armazenamento dos banners.',
@@ -80,17 +81,17 @@ async function body(req) {
   if (typeof req.body === 'string') return JSON.parse(req.body)
   return req.body || {}
 }
-export async function handlePublicHomeBanner(req, res, { getClient = supabaseAdmin } = {}) {
+export async function handlePublicHomeBanner(req, res, { getClient = supabaseAdmin, downloadFallback = getClient === supabaseAdmin ? downloadBannerDirect : undefined } = {}) {
   if (req.method !== 'GET')
     return res.status(405).json({ error: 'Method not allowed' })
   res.setHeader('Cache-Control', 'no-store')
   // A home é capaz de exibir o banner alternativo mesmo quando o storage falha.
-  return res.status(200).json(await resolvePublicBanner(getClient))
+  return res.status(200).json(await resolvePublicBanner(getClient, undefined, { downloadFallback }))
 }
 export async function handleAdminHomeBanner(
   req,
   res,
-  { authorize = requireAdmin, getClient = supabaseAdmin } = {}
+  { authorize = requireAdmin, getClient = supabaseAdmin, downloadFallback = getClient === supabaseAdmin ? downloadBannerDirect : undefined } = {}
 ) {
   if (!['GET', 'POST'].includes(req.method))
     return res.status(405).json({ error: 'Method not allowed' })
@@ -102,7 +103,7 @@ export async function handleAdminHomeBanner(
   try { sb = getClient() }
   catch (error) { return adminBannerFailure(res, 'read', error) }
   if (req.method === 'GET') {
-    try { return res.status(200).json({ banner: await readAdminBanner(sb) }) }
+    try { return res.status(200).json({ banner: await readAdminBanner(sb, { downloadFallback }) }) }
     catch (error) { return adminBannerFailure(res, 'read', error) }
   }
   let payload
@@ -142,7 +143,7 @@ export async function handleAdminHomeBanner(
     return res.status(400).json({ error: 'Operação inválida.' })
   // Permit existing legacy values only if unchanged; new values must be our uploaded images.
   let previous
-  try { previous = await readAdminBanner(sb) }
+  try { previous = await readAdminBanner(sb, { downloadFallback }) }
   catch (error) { return adminBannerFailure(res, 'read', error) }
   const config = {}
   for (const key of ['image_url', 'mobile_image_url']) {

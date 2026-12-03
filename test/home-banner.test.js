@@ -273,3 +273,83 @@ test('salva banners diferentes de desktop e celular e devolve ambos na leitura p
     else process.env.SUPABASE_URL = previousOrigin
   }
 })
+
+test('erro opaco {} do SDK permite recuperar configuração existente via consulta HTTP', async () => {
+  const storage = fakeStorage()
+  const original = { ...DEFAULT_BANNER, image_url: 'https://project.supabase.co/storage/v1/object/public/site-assets/home-banners/abc-123.webp' }
+  storage.client.storage.from().download = async () => ({ error: new Error('{}') })
+  let reads = 0
+  const options = { authorize: allowed, getClient: () => storage.client, downloadFallback: async () => {
+    reads++
+    return { data: new Blob([JSON.stringify(original)]) }
+  } }
+  const loaded = response()
+  await handleAdminHomeBanner({ method: 'GET' }, loaded, options)
+  assert.equal(loaded.statusCode, 200)
+  assert.deepEqual(loaded.body.banner, original)
+  assert.equal(reads, 1)
+  const saved = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...original } }, saved, options)
+  assert.equal(saved.statusCode, 200)
+  assert.deepEqual(storage.config, original)
+  assert.equal(reads, 2)
+})
+
+test('HTTP 400 legado com NoSuchKey/404 permite entrar no painel e salvar', async () => {
+  const { downloadBannerDirect } = await import('../server/homeBannerRead.js')
+  const storage = fakeStorage()
+  storage.client.storage.from().download = async () => ({ error: new Error('{}') })
+  const query = { select: () => query, eq: () => query, or: () => query, order: () => query, limit: () => query, maybeSingle: async () => ({ error: { code: 'PGRST205' } }) }
+  storage.client.from = () => query
+  const downloadFallback = () => downloadBannerDirect({ origin: 'https://project.supabase.co', key: 'test-service-role', fetcher: async (url, init) => {
+    assert.equal(url.href, 'https://project.supabase.co/storage/v1/object/authenticated/site-assets/home-banners/config.json')
+    assert.equal(init.headers.Authorization, 'Bearer test-service-role')
+    assert.equal(init.redirect, 'error')
+    return new Response(JSON.stringify({ statusCode: '404', error: 'Not Found', message: 'Object not found' }), { status: 400 })
+  } })
+  const options = { authorize: allowed, getClient: () => storage.client, downloadFallback }
+  const loaded = response()
+  await handleAdminHomeBanner({ method: 'GET' }, loaded, options)
+  assert.equal(loaded.statusCode, 200)
+  assert.deepEqual(loaded.body.banner, DEFAULT_BANNER)
+  const saved = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, saved, options)
+  assert.equal(saved.statusCode, 200)
+})
+
+test('erro opaco só é tratado como ausência se listagem confirmar que config.json não existe', async () => {
+  const { readBanner } = await import('../server/homeBannerRead.js')
+  for (const [listed, absent] of [[{ data: [] }, true], [{ data: [{ name: 'config.json' }] }, false], [{ error: new Error('denied') }, false]]) {
+    const storage = fakeStorage()
+    const bucket = storage.client.storage.from()
+    bucket.download = async () => ({ error: new Error('{}') })
+    bucket.list = async (folder, opts) => {
+      assert.equal(folder, 'home-banners')
+      assert.equal(opts.search, 'config.json')
+      return listed
+    }
+    if (absent) assert.equal(await readBanner(storage.client), null)
+    else await assert.rejects(readBanner(storage.client), /\{\}/)
+  }
+})
+
+test('negativa de acesso explícita não usa contingência nem permite sobrescrever', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.from().download = async () => ({ error: { statusCode: 403, message: '{}' } })
+  storage.client.storage.from().list = async () => assert.fail('Não deve listar')
+  const res = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, res, {
+    authorize: allowed, getClient: () => storage.client, downloadFallback: async () => assert.fail('Não deve contornar acesso'),
+  })
+  assert.equal(res.statusCode, 503)
+  assert.match(res.body.error, /HTTP 403/)
+  assert.doesNotMatch(res.body.error, /\{\}/)
+  assert.equal(storage.writes, 0)
+})
+
+test('consulta alternativa preserva HTTP 403 mesmo quando corpo indica 404', async () => {
+  const { downloadBannerDirect, missingStorageObject } = await import('../server/homeBannerRead.js')
+  const result = await downloadBannerDirect({ origin: 'https://project.supabase.co', key: 'test', fetcher: async () => new Response(JSON.stringify({ statusCode: '404', message: 'Object not found' }), { status: 403 }) })
+  assert.equal(result.error.statusCode, 403)
+  assert.equal(missingStorageObject(result.error), false)
+})
