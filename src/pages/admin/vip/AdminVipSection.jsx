@@ -1,3 +1,5 @@
+import VipPhotoEditor, { VipPhotoPicker } from './VipPhotoEditor.jsx'
+import { vipGalleryImages } from '../../../../shared/vipGallery.js'
 import { vipItemCategory, vipItemLabel } from '../../../../shared/vipItemCategory.js'
 import React from 'react'
 import { SectionTitle } from '../orders/AdminOrdersComponents.jsx'
@@ -29,6 +31,7 @@ export default function AdminVipSection({ admin }) {
     nextMonthKey,
     fetchVipControl,
     createVipMiniature,
+    saveVipGallery,
     deleteVipMiniature,
     toggleVipCycleItem,
     loadVipCycleIntoEditor,
@@ -41,6 +44,7 @@ export default function AdminVipSection({ admin }) {
     vipActiveCycle,
     vipCycleAudience,
   } = admin
+  const [photoEditor, setPhotoEditor] = React.useState(null)
   const [vipTab, setVipTab] = React.useState('cycles')
   const [libraryCycle, setLibraryCycle] = React.useState('all')
   const libraryItems = (vipControl.library || []).filter((item) => {
@@ -66,6 +70,7 @@ export default function AdminVipSection({ admin }) {
     .reverse()
   return (
     <div className="space-y-4">
+      {photoEditor && <VipPhotoEditor key={photoEditor.id} item={photoEditor} onSave={saveVipGallery} onClose={() => setPhotoEditor(null)} />}
       <SectionTitle
         icon="workspace_premium"
         title="Controle VIP"
@@ -201,7 +206,7 @@ export default function AdminVipSection({ admin }) {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="text-lg font-bold text-white">
-                  Cadastrar nova miniatura
+                  Cadastrar nova peça
                 </div>
                 <div className="mt-1 text-sm text-slate-400">
                   Cadastre nome, imagens, ciclo e tipo diretamente no banco.
@@ -279,22 +284,9 @@ export default function AdminVipSection({ admin }) {
                   className="w-full rounded-2xl bg-black/20 px-3.5 py-3 text-sm text-slate-100 ring-1 ring-white/10"
                 />
               </label>
-              <label className="md:col-span-2">
-                <div className="mb-1.5 text-xs text-slate-400">Imagens</div>
-                <input
-                  id="vip-mini-images-input"
-                  required
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(e) =>
-                    setVipMiniFiles(
-                      Array.from(e.target.files || []).slice(0, 6)
-                    )
-                  }
-                  className="block w-full rounded-2xl bg-black/20 px-3 py-2.5 text-xs text-slate-300 ring-1 ring-white/10 file:mr-2 file:rounded-lg file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-xs file:text-slate-100"
-                />
-              </label>
+              <div className="md:col-span-12">
+                <VipPhotoPicker entries={vipMiniFiles} onChange={setVipMiniFiles} disabled={vipMiniBusy} inputId="vip-mini-images-input" />
+              </div>
               <label className="md:col-span-10">
                 <div className="mb-1.5 text-xs text-slate-400">
                   Descrição (opcional)
@@ -316,16 +308,10 @@ export default function AdminVipSection({ admin }) {
                   disabled={vipMiniBusy}
                   className="w-full rounded-2xl bg-violet-400 px-4 py-3 text-sm font-bold text-black ring-4 ring-violet-400/15 disabled:opacity-60"
                 >
-                  {vipMiniBusy ? 'Enviando...' : 'Cadastrar miniatura'}
+                  {vipMiniBusy ? 'Enviando...' : 'Cadastrar peça'}
                 </button>
               </div>
             </form>
-            {vipMiniFiles.length ? (
-              <div className="mt-3 text-xs text-slate-400">
-                {vipMiniFiles.length} imagem(ns) selecionada(s). A primeira será
-                a capa.
-              </div>
-            ) : null}
             {vipMiniError ? (
               <div className="mt-3 rounded-2xl bg-red-500/10 px-3 py-2.5 text-sm text-red-200 ring-1 ring-red-500/30">
                 {vipMiniError}
@@ -419,6 +405,9 @@ export default function AdminVipSection({ admin }) {
                     >
                       {item.title}
                     </h4>
+                    <button type="button" disabled={vipMiniBusy} onClick={() => setPhotoEditor(item)} className="mt-3 w-full rounded-lg border border-teal-300/20 px-2 py-2 text-xs text-teal-200 hover:bg-white/5">
+                      Editar fotos · {vipGalleryImages(item).length}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {

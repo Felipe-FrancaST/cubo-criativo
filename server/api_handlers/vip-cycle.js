@@ -49,7 +49,7 @@ export default async function handleVipCycle(req, res) {
   let { data, error } = await query;
   if (error) {
     const msg = String(error.message || '');
-    if (/cycle_key|column/i.test(msg)) {
+    if (/cycle_key/i.test(msg)) {
       let fallbackQuery = sb
         .from('vip_mini_options')
         .select('id,title,description,image_url,gallery_images,sort_order,active,item_type,display_type')

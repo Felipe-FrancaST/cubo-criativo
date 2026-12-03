@@ -336,3 +336,72 @@
   .vip-collection-preview .vip-gallery-stage { height: min(58dvh, 520px); }
   .vip-collection-preview .vip-preview-thumbnails button { flex-basis: 54px; }
 }
+
+/* VIP — one tile per piece; photos stay inside the tile, not separate items. */
+.vip-plans-page .vip-collection-filters {
+  display: flex; gap: 7px; flex-wrap: wrap; margin: 0 0 18px;
+}
+.vip-plans-page .vip-collection-filters button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  padding: 8px 13px; border: 1px solid #9eb2c52b; border-radius: 8px;
+  color: #b7c9d9; font-size: 13px; background: transparent;
+}
+.vip-plans-page .vip-collection-filters button[aria-pressed='true'] {
+  background: #143b43; border-color: #77d8d380; color: #c3fcf7;
+}
+.vip-plans-page .vip-collection-filters small { color: #9eb2c5; font-size: 11px; }
+.vip-plans-page .vip-collection-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 18px; }
+.vip-plans-page .vip-collection-card { min-width: 0; background: transparent; }
+.vip-plans-page .vip-collection-media { border-radius: 7px; }
+.vip-plans-page .vip-collection-open { position: absolute; inset: 0; width: 100%; cursor: zoom-in; }
+.vip-plans-page .vip-collection-open:focus-visible { outline-offset: -3px; }
+.vip-plans-page .vip-collection-info { display: block; width: 100%; text-align: left; background: transparent; }
+.vip-plans-page .vip-card-photo-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
+  display: grid; place-items: center; width: 38px; height: 44px;
+  border: 0; border-radius: 8px; background: #07161dcf; color: #fff;
+  font-size: 27px; line-height: 1; cursor: pointer;
+}
+.vip-card-photo-prev { left: 4px; }
+.vip-card-photo-next { right: 4px; }
+.vip-card-photo-count { position: absolute; right: 7px; bottom: 7px; pointer-events: none; background: #07161ddd; color: #fff; border-radius: 5px; padding: 3px 7px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.vip-preview-thumbnails { display: flex; gap: 8px; overflow-x: auto; padding: 10px 3px 5px; scrollbar-width: thin; }
+.vip-preview-thumbnails button { flex: 0 0 60px; aspect-ratio: 1; border: 1px solid #aec7db26; border-radius: 6px; overflow: hidden; background: #07121c; }
+.vip-preview-thumbnails button[aria-pressed='true'] { border-color: #77d8d3; box-shadow: 0 0 0 1px #77d8d3; }
+.vip-preview-thumbnails img { width: 100%; height: 100%; object-fit: contain; }
+.vip-collection-preview .vip-gallery-stage { height: min(66dvh, 760px); }
+.vip-preview-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 2px; }
+.vip-preview-meta > div:first-child { min-width: 0; }
+.vip-preview-meta strong { display: block; overflow-wrap: anywhere; font-size: 15px; }
+.vip-preview-meta small { color: #9eb2c5; font-size: 12px; }
+.vip-preview-piece-nav { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.vip-preview-piece-nav button { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid #aec7db30; border-radius: 8px; font-size: 25px; }
+@media (min-width: 900px) and (hover: hover) {
+  .vip-plans-page .vip-card-photo-arrow { opacity: 0; transition: opacity 150ms; }
+  .vip-plans-page .vip-collection-card:hover .vip-card-photo-arrow,
+  .vip-plans-page .vip-collection-card:focus-within .vip-card-photo-arrow { opacity: 1; }
+}
+@media (max-width: 899px) { .vip-plans-page .vip-collection-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; } }
+@media (max-width: 599px) {
+  .vip-plans-page .vip-collection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 10px; }
+  .vip-plans-page .vip-collection-filters { gap: 6px; margin-bottom: 14px; }
+  .vip-plans-page .vip-collection-filters button { padding: 6px 9px; font-size: 12px; }
+  .vip-plans-page .vip-card-photo-arrow { width: 32px; height: 44px; font-size: 23px; }
+  .vip-collection-preview .vip-gallery-stage { height: min(64dvh, 600px); border-radius: 4px; }
+  .vip-collection-preview .vip-gallery-body { padding: 8px 10px; }
+  .vip-preview-meta { padding-top: 8px; }
+}
+/* Desktop preview: a large image and a compact side rail of other angles. */
+@media (min-width: 900px) {
+  .vip-collection-preview .vip-gallery:has(.vip-preview-thumbnails) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 12px 16px; align-items: start;
+  }
+  .vip-collection-preview .vip-gallery:has(.vip-preview-thumbnails) .vip-gallery-stage { grid-column: 1; grid-row: 1; }
+  .vip-collection-preview .vip-preview-thumbnails {
+    grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px; padding: 3px; align-content: start; max-height: min(66dvh, 760px); overflow-y: auto; overflow-x: hidden;
+  }
+  .vip-collection-preview .vip-preview-thumbnails button { width: 100%; min-width: 0; }
+  .vip-collection-preview .vip-preview-meta,
+  .vip-collection-preview .vip-gallery-description { grid-column: 1 / -1; margin: 0; }
+}

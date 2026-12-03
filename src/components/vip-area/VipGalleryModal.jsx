@@ -1,3 +1,5 @@
+import { vipGalleryImages } from '../../../shared/vipGallery.js'
+import { vipItemLabel } from '../../../shared/vipItemCategory.js'
 import React from 'react'
 import Modal from '../Modal.jsx'
 
@@ -8,18 +10,12 @@ export default function VipGalleryModal({
   onClose,
   onImageError,
   collectionPreview = false,
+  initialIndex = 0,
 }) {
   const [index, setIndex] = React.useState(0)
   const gesture = React.useRef(null)
-  const images = [
-    ...new Set(
-      [
-        item?.image_url,
-        ...(Array.isArray(item?.gallery_images) ? item.gallery_images : []),
-      ].filter((url) => typeof url === 'string' && url.trim())
-    ),
-  ]
-  React.useEffect(() => setIndex(0), [item?.id])
+  const images = vipGalleryImages(item)
+  React.useEffect(() => setIndex(initialIndex), [item?.id, initialIndex])
   const selectedIndex = Math.min(index, Math.max(0, images.length - 1))
   const itemIndex = items.findIndex(
     (entry) => String(entry.id) === String(item?.id)
@@ -32,7 +28,7 @@ export default function VipGalleryModal({
   }
   const move = (delta) => {
     const next = selectedIndex + delta
-    if (canBrowse && (next < 0 || next >= images.length)) {
+    if (!collectionPreview && canBrowse && (next < 0 || next >= images.length)) {
       changeItem(delta)
     } else if (images.length) {
       setIndex((next + images.length) % images.length)
@@ -44,7 +40,8 @@ export default function VipGalleryModal({
       onClose={onClose}
       title={item?.title || 'Miniatura'}
       widthClass={collectionPreview ? "w-[96vw] sm:w-[90vw]" : "w-[94vw] sm:w-[600px]"}
-      maxWidth={collectionPreview ? "max-w-[900px]" : "max-w-[600px]"}
+      mobileLayout={collectionPreview ? "fullscreen" : "sheet"}
+      maxWidth={collectionPreview ? "max-w-[1080px]" : "max-w-[600px]"}
       zIndexClass="z-[240]"
       bodyClassName="vip-gallery-body"
       panelClassName={`vip-gallery-panel${collectionPreview ? " vip-collection-preview" : ""}`}
@@ -72,7 +69,7 @@ export default function VipGalleryModal({
           onPointerUp={(event) => {
             const start = gesture.current
             gesture.current = null
-            if (!start || (images.length < 2 && !canBrowse)) return
+            if (!start || (images.length < 2 && (collectionPreview || !canBrowse))) return
             const delta = event.clientX - start.x
             if (
               Math.abs(delta) > 40 &&
@@ -92,7 +89,7 @@ export default function VipGalleryModal({
           ) : (
             <p>Imagem indisponível.</p>
           )}
-          {(images.length > 1 || canBrowse) && (
+          {(images.length > 1 || (!collectionPreview && canBrowse)) && (
             <>
               <button
                 type="button"
@@ -136,12 +133,12 @@ export default function VipGalleryModal({
                 {images.length
                   ? `${selectedIndex + 1}/${images.length}`
                   : 'Sem foto'}
-                {canBrowse ? ` · Peça ${itemIndex + 1} de ${items.length}` : ''}
+                {!collectionPreview && canBrowse ? ` · Peça ${itemIndex + 1} de ${items.length}` : ''}
               </span>
             </>
           )}
         </div>
-        {collectionPreview && images.length > 1 && (
+        {images.length > 1 && (
           <div className="vip-preview-thumbnails" aria-label="Fotos da peça">
             {images.map((url, photoIndex) => (
               <button type="button" key={url} onClick={() => setIndex(photoIndex)} aria-label={`Ver imagem ${photoIndex + 1}`} aria-pressed={selectedIndex === photoIndex}>
@@ -150,6 +147,14 @@ export default function VipGalleryModal({
             ))}
           </div>
         )}
+        {collectionPreview && item && <div className="vip-preview-meta">
+          <div><small>{vipItemLabel(item)}</small><strong>{item.title}</strong></div>
+          {canBrowse && <div className="vip-preview-piece-nav" aria-label="Navegar entre peças">
+            <button type="button" onClick={() => changeItem(-1)} aria-label="Peça anterior">‹</button>
+            <small>{itemIndex + 1} de {items.length}</small>
+            <button type="button" onClick={() => changeItem(1)} aria-label="Próxima peça">›</button>
+          </div>}
+        </div>}
         {item?.description && (
           <p className="vip-gallery-description">{item.description}</p>
         )}

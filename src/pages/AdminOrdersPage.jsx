@@ -1,3 +1,4 @@
+import { VIP_MAX_PHOTOS } from '../../shared/vipGallery.js'
 import { vipItemCategory } from '../../shared/vipItemCategory.js'
 const AdminBannersSection = lazyWithReload(
   () => import('./admin/banners/AdminBannersSection.jsx')
@@ -2792,6 +2793,7 @@ export default function AdminOrdersPage({
         throw new Error('Informe o nome da miniatura.')
       if (!vipMiniFiles.length)
         throw new Error('Selecione pelo menos uma imagem.')
+      if (vipMiniFiles.length > VIP_MAX_PHOTOS) throw new Error(`Máximo de ${VIP_MAX_PHOTOS} imagens.`)
       const urls = []
       for (let i = 0; i < vipMiniFiles.length; i += 1)
         urls.push(await uploadVipMiniImage(vipMiniFiles[i], i))
@@ -2830,6 +2832,27 @@ export default function AdminOrdersPage({
     } finally {
       setVipMiniBusy(false)
     }
+  }
+
+  async function saveVipGallery(item, entries) {
+    if (!accessToken || !item?.id || vipMiniBusy) throw new Error('Não foi possível iniciar a edição.')
+    if (!entries.length || entries.length > VIP_MAX_PHOTOS) throw new Error(`Selecione de 1 a ${VIP_MAX_PHOTOS} imagens.`)
+    setVipMiniBusy(true)
+    try {
+      const urls = []
+      for (let i = 0; i < entries.length; i += 1) {
+        urls.push(typeof entries[i] === 'string' ? entries[i] : await uploadVipMiniImage(entries[i], i))
+      }
+      const resp = await fetch('/api/admin?action=vip-update-gallery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ id: item.id, gallery_images: urls }),
+      })
+      const data = await resp.json().catch(() => ({}))
+      if (!resp.ok) throw new Error(data?.error || 'Não foi possível salvar as fotos.')
+      showToast('✅ Galeria atualizada!')
+      await fetchVipControl()
+    } finally { setVipMiniBusy(false) }
   }
 
   async function deleteVipMiniature(item) {
@@ -3867,6 +3890,7 @@ export default function AdminOrdersPage({
     deleteVipVoting,
     uploadVipMiniImage,
     createVipMiniature,
+    saveVipGallery,
     deleteVipMiniature,
     toggleVipCycleItem,
     loadVipCycleIntoEditor,

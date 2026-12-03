@@ -1,3 +1,4 @@
+import { vipGalleryPayload } from '../shared/vipGallery.js'
 import { vipItemStorage } from '../shared/vipItemCategory.js'
 import { handleAdminHomeBanner } from '../server/homeBanner.js'
 /**
@@ -3026,18 +3027,18 @@ async function fetchVipMiniLibrary(sb) {
   let resp = await sb
     .from('vip_mini_options')
     .select(
-      'id,title,description,image_url,sort_order,active,created_at,item_type,display_type,cycle_key'
+      'id,title,description,image_url,gallery_images,sort_order,active,created_at,item_type,display_type,cycle_key'
     )
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true })
 
   if (resp?.error) {
     const msg = String(resp.error.message || '')
-    if (/cycle_key|column/i.test(msg)) {
+    if (/cycle_key/i.test(msg)) {
       resp = await sb
         .from('vip_mini_options')
         .select(
-          'id,title,description,image_url,sort_order,active,created_at,item_type,display_type'
+          'id,title,description,image_url,gallery_images,sort_order,active,created_at,item_type,display_type'
         )
         .order('sort_order', { ascending: true })
         .order('created_at', { ascending: true })
@@ -3100,13 +3101,12 @@ async function handleVipCreateOption(req, res) {
   const itemType = String(body?.item_type || 'miniature')
     .trim()
     .toLowerCase()
-  const imageUrl = String(body?.image_url || '').trim()
-  const galleryImages = Array.isArray(body?.gallery_images)
-    ? body.gallery_images
-        .map((url) => String(url || '').trim())
-        .filter(Boolean)
-        .slice(0, 12)
-    : []
+  let photos
+  try {
+    photos = vipGalleryPayload(body?.gallery_images ?? [body?.image_url])
+  } catch (error) {
+    return res.status(400).json({ error: error.message })
+  }
 
   if (title.length < 2)
     return res
@@ -3120,11 +3120,6 @@ async function handleVipCreateOption(req, res) {
     return res
       .status(400)
       .json({ error: 'Tipo inválido. Use miniatura, boss ou construção.' })
-  if (!imageUrl)
-    return res
-      .status(400)
-      .json({ error: 'A miniatura precisa ter uma imagem principal.' })
-
   const sb = supabaseAdmin()
   const sortOrder = Math.max(
     0,
@@ -3134,37 +3129,18 @@ async function handleVipCreateOption(req, res) {
     id: crypto.randomUUID(),
     title,
     description,
-    image_url: imageUrl,
-    gallery_images: galleryImages.length ? galleryImages : [imageUrl],
+    ...photos,
     sort_order: sortOrder,
     active: body?.active !== false,
     ...vipItemStorage(itemType),
     cycle_key: cycleKey,
   }
 
-  let response = await sb
+  const response = await sb
     .from('vip_mini_options')
     .insert(payload)
-    .select(
-      'id,title,description,image_url,sort_order,active,created_at,item_type,display_type,cycle_key'
-    )
+    .select('id,title,description,image_url,gallery_images,sort_order,active,created_at,item_type,display_type,cycle_key')
     .single()
-  if (
-    response?.error &&
-    /gallery_images|column|schema cache/i.test(
-      String(response.error.message || '')
-    )
-  ) {
-    const fallbackPayload = { ...payload }
-    delete fallbackPayload.gallery_images
-    response = await sb
-      .from('vip_mini_options')
-      .insert(fallbackPayload)
-      .select(
-        'id,title,description,image_url,sort_order,active,created_at,item_type,display_type,cycle_key'
-      )
-      .single()
-  }
   if (response?.error)
     return res
       .status(500)
@@ -3176,7 +3152,24 @@ async function handleVipCreateOption(req, res) {
 
   return res
     .status(201)
-    .json({ ok: true, item: response.data, gallery_images: galleryImages })
+    .json({ ok: true, item: response.data, gallery_images: response.data.gallery_images })
+}
+
+async function handleVipUpdateGallery(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+  const auth = await requireAdmin(req, ADMIN_LEVEL.MANAGER)
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.error })
+  const body = await readJsonBody(req)
+  const id = String(body?.id || '').trim()
+  if (!id) return res.status(400).json({ error: 'Peça inválida.' })
+  let photos
+  try { photos = vipGalleryPayload(body?.gallery_images) }
+  catch (error) { return res.status(400).json({ error: error.message }) }
+  const response = await supabaseAdmin().from('vip_mini_options')
+    .update(photos).eq('id', id).select('id,image_url,gallery_images').maybeSingle()
+  if (response.error) return res.status(500).json({ error: response.error.message || 'Não foi possível salvar a galeria.' })
+  if (!response.data) return res.status(404).json({ error: 'Peça não encontrada.' })
+  return res.status(200).json({ ok: true, item: response.data })
 }
 
 async function handleVipDeleteOption(req, res) {
@@ -5370,6 +5363,8 @@ export default async function handler(req, res) {
     if (action === 'vip-control') return await handleVipControl(req, res)
     if (action === 'vip-create-option')
       return await handleVipCreateOption(req, res)
+    if (action === 'vip-update-gallery')
+      return await handleVipUpdateGallery(req, res)
     if (action === 'vip-delete-option')
       return await handleVipDeleteOption(req, res)
     if (action === 'vip-save-cycle') return await handleVipSaveCycle(req, res)

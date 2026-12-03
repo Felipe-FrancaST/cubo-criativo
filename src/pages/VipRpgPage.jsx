@@ -1,4 +1,5 @@
-import { vipItemLabel } from '../../shared/vipItemCategory.js'
+import VipCollectionCard from '../components/vip-area/VipCollectionCard.jsx'
+import { vipItemCategory, vipItemLabel } from '../../shared/vipItemCategory.js'
 import CheckoutPolicies from '../components/CheckoutPolicies.jsx'
 import { PaymentChoice, PaymentActionButton } from '../components/PaymentChoice.jsx'
 import ShippingSelector from '../components/ShippingSelector.jsx'
@@ -53,6 +54,10 @@ export default function VipRpgPage({
   const [collectionLoading, setCollectionLoading] = React.useState(true)
   const [collectionError, setCollectionError] = React.useState('')
   const [preview, setPreview] = React.useState(null)
+  const [previewPhoto, setPreviewPhoto] = React.useState(0)
+  const [collectionFilter, setCollectionFilter] = React.useState('all')
+  const visibleCollection = collection.filter(item => collectionFilter === 'all' || vipItemCategory(item) === collectionFilter)
+  const openPreview = (item, photo = 0) => { setPreviewPhoto(photo); setPreview(item) }
   const [profile, setProfile] = React.useState(null)
   const [profileChecked, setProfileChecked] = React.useState(!accessToken)
   const [profileError, setProfileError] = React.useState('')
@@ -545,7 +550,7 @@ export default function VipRpgPage({
             <div>
               <p className="customer-eyebrow">Coleção do ciclo{cycle ? ` · ${cycle.split('-').reverse().join('/')}` : ''}</p>
               <h2 id="vip-collection-title">Conheça a coleção do ciclo</h2>
-              <p className="vip-collection-intro">Explore as miniaturas e toque em uma peça para ampliar as fotos.</p>
+              <p className="vip-collection-intro">Explore cada peça por diferentes ângulos. Toque na foto para ampliar.</p>
             </div>
             {!collectionLoading && !collectionError && collection.length > 0 && (
               <span className="vip-collection-total">{plural(collection.length, 'peça')}</span>
@@ -561,19 +566,17 @@ export default function VipRpgPage({
               {[0, 1, 2, 3].map((index) => <div key={index} className="vip-collection-placeholder" aria-hidden="true" />)}
             </div>
           ) : collection.length ? (
-            <div className="vip-collection-grid">
-              {collection.map((item, index) => (
-                <button type="button" className="vip-collection-card" key={item.id} onClick={() => setPreview(item)} aria-label={`Ampliar ${item.title}`}>
-                  <div className="vip-collection-media">
-                    {item.image_url ? <img src={item.image_url} alt={item.title} loading={index < 4 ? 'eager' : 'lazy'} decoding="async" /> : <span className="vip-collection-no-photo">Sem foto</span>}
-                  </div>
-                  <div className="vip-collection-info">
-                    <small>{vipItemLabel(item)}</small>
-                    <span>{item.title}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
+            <>
+              <div className="vip-collection-filters" role="group" aria-label="Filtrar coleção">
+                {[['all', 'Todas'], ['miniature', 'Miniaturas'], ['boss', 'Bosses'], ['construction', 'Construções']].map(([type, label]) => {
+                  const total = type === 'all' ? collection.length : collection.filter(item => vipItemCategory(item) === type).length
+                  return <button type="button" key={type} aria-pressed={collectionFilter === type} onClick={() => setCollectionFilter(type)}>{label} <small>{total}</small></button>
+                })}
+              </div>
+              {visibleCollection.length ? <div className="vip-collection-grid">
+                {visibleCollection.map((item, index) => <VipCollectionCard key={item.id} item={item} categoryLabel={vipItemLabel(item)} priority={index < 4} onPreview={openPreview} />)}
+              </div> : <p className="account-help">Nenhuma peça desta categoria no ciclo.</p>}
+            </>
           ) : (
             <p className="account-help">A coleção será exibida aqui assim que estiver disponível.</p>
           )}
@@ -863,9 +866,10 @@ export default function VipRpgPage({
         </section>
         <VipGalleryModal
           item={preview}
-          items={collection}
+          items={visibleCollection}
           collectionPreview
-          onItemChange={setPreview}
+          initialIndex={previewPhoto}
+          onItemChange={item => openPreview(item)}
           onClose={() => setPreview(null)}
         />
         <Modal
