@@ -47,7 +47,7 @@ test('cadastro e edição usam o seletor múltiplo sem truncar a seleção e pre
   assert.match(picker, /onChange\(\[\.\.\.entries, \.\.\.files\]\)/)
   assert.match(picker, /onDragStart=/)
   assert.match(picker, /onDrop=/)
-  assert.match(source('src/pages/AdminOrdersPage.jsx'), /body: JSON\.stringify\(\{ id: item\.id, gallery_images: urls \}\)/)
+  assert.match(source('src/pages/AdminOrdersPage.jsx'), /body: JSON\.stringify\(\{ \.\.\.fields, id: item\.id, gallery_images: urls \}\)/)
 })
 test('página pública exibe uma peça por card, foto selecionada e navegação independente', () => {
   const page = source('src/pages/VipRpgPage.jsx')

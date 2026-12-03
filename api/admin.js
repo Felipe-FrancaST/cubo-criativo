@@ -1,3 +1,4 @@
+import { vipOptionEditPayload } from '../shared/vipOptionEdit.js'
 import { vipGalleryPayload } from '../shared/vipGallery.js'
 import { vipItemStorage } from '../shared/vipItemCategory.js'
 import { handleAdminHomeBanner } from '../server/homeBanner.js'
@@ -3172,6 +3173,44 @@ async function handleVipUpdateGallery(req, res) {
   return res.status(200).json({ ok: true, item: response.data })
 }
 
+// The selection table stores IDs, and order history resolves those IDs to this library.
+// Fail closed if the reference check is unavailable. Do not remove selections or photos.
+async function vipOptionHasSelections(sb, id) {
+  let response = await sb.from('vip_mini_selections').select('user_id')
+    .contains('selected_option_ids', [id]).limit(1)
+  // Some older installations store the selection array as JSONB instead of uuid[].
+  if (response.error && ['22P02', '42883'].includes(response.error.code)) {
+    response = await sb.from('vip_mini_selections').select('user_id')
+      .contains('selected_option_ids', JSON.stringify([id])).limit(1)
+  }
+  if (response.error) throw new Error('Não foi possível verificar as escolhas dos assinantes. Tente novamente.')
+  return Boolean(response.data?.length)
+}
+
+async function handleVipUpdateOption(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+  const auth = await requireAdmin(req, ADMIN_LEVEL.MANAGER)
+  if (!auth.ok) return res.status(auth.status).json({ error: auth.error })
+  const body = await readJsonBody(req)
+  const id = String(body?.id || '').trim()
+  if (!id) return res.status(400).json({ error: 'Peça inválida.' })
+  let patch
+  try { patch = vipOptionEditPayload(body) }
+  catch (error) { return res.status(400).json({ error: error.message }) }
+  const sb = supabaseAdmin()
+  const current = await sb.from('vip_mini_options').select('id,item_type,cycle_key').eq('id', id).maybeSingle()
+  if (current.error) return res.status(500).json({ error: 'Não foi possível consultar a peça.' })
+  if (!current.data) return res.status(404).json({ error: 'Peça não encontrada.' })
+  if (current.data.item_type !== patch.item_type || (current.data.cycle_key || null) !== patch.cycle_key) {
+    if (await vipOptionHasSelections(sb, id)) return res.status(409).json({ error: 'Esta peça já foi escolhida por assinantes. Não é possível alterar o ciclo ou a vaga do plano.' })
+  }
+  const response = await sb.from('vip_mini_options').update(patch).eq('id', id)
+    .select('id,title,description,image_url,gallery_images,sort_order,active,created_at,item_type,display_type,cycle_key').maybeSingle()
+  if (response.error) return res.status(500).json({ error: response.error.message || 'Não foi possível editar a peça.' })
+  if (!response.data) return res.status(404).json({ error: 'Peça não encontrada.' })
+  return res.status(200).json({ ok: true, item: response.data })
+}
+
 async function handleVipDeleteOption(req, res) {
   if (req.method !== 'POST')
     return res.status(405).json({ error: 'Method not allowed' })
@@ -3183,7 +3222,8 @@ async function handleVipDeleteOption(req, res) {
   if (!id) return res.status(400).json({ error: 'Miniatura inválida.' })
 
   const sb = supabaseAdmin()
-  const response = await sb.from('vip_mini_options').delete().eq('id', id)
+  if (await vipOptionHasSelections(sb, id)) return res.status(409).json({ error: 'Esta peça já foi escolhida por assinantes e não pode ser excluída sem comprometer o histórico.' })
+  const response = await sb.from('vip_mini_options').delete().eq('id', id).select('id').maybeSingle()
   if (response?.error)
     return res
       .status(500)
@@ -3191,6 +3231,7 @@ async function handleVipDeleteOption(req, res) {
         error:
           response.error.message || 'Não foi possível excluir a miniatura.',
       })
+  if (!response.data) return res.status(404).json({ error: 'Peça não encontrada.' })
   return res.status(200).json({ ok: true, deleted_id: id })
 }
 
@@ -5363,6 +5404,8 @@ export default async function handler(req, res) {
     if (action === 'vip-control') return await handleVipControl(req, res)
     if (action === 'vip-create-option')
       return await handleVipCreateOption(req, res)
+    if (action === 'vip-update-option')
+      return await handleVipUpdateOption(req, res)
     if (action === 'vip-update-gallery')
       return await handleVipUpdateGallery(req, res)
     if (action === 'vip-delete-option')

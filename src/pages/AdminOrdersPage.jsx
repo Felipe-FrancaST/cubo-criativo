@@ -2834,7 +2834,7 @@ export default function AdminOrdersPage({
     }
   }
 
-  async function saveVipGallery(item, entries) {
+  async function saveVipMiniature(item, entries, fields) {
     if (!accessToken || !item?.id || vipMiniBusy) throw new Error('Não foi possível iniciar a edição.')
     if (!entries.length || entries.length > VIP_MAX_PHOTOS) throw new Error(`Selecione de 1 a ${VIP_MAX_PHOTOS} imagens.`)
     setVipMiniBusy(true)
@@ -2843,21 +2843,26 @@ export default function AdminOrdersPage({
       for (let i = 0; i < entries.length; i += 1) {
         urls.push(typeof entries[i] === 'string' ? entries[i] : await uploadVipMiniImage(entries[i], i))
       }
-      const resp = await fetch('/api/admin?action=vip-update-gallery', {
+      const resp = await fetch('/api/admin?action=vip-update-option', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ id: item.id, gallery_images: urls }),
+        body: JSON.stringify({ ...fields, id: item.id, gallery_images: urls }),
       })
       const data = await resp.json().catch(() => ({}))
-      if (!resp.ok) throw new Error(data?.error || 'Não foi possível salvar as fotos.')
-      showToast('✅ Galeria atualizada!')
+      if (!resp.ok) throw new Error(data?.error || 'Não foi possível salvar a peça.')
+      setVipCycleEditor(prev => {
+        if ((item.cycle_key || '') === (fields.cycle_key || '')) return prev
+        const selected = (prev.selected_ids || []).filter(id => String(id) !== String(item.id))
+        if (fields.cycle_key && fields.cycle_key === prev.cycle_key) selected.push(String(item.id))
+        return { ...prev, selected_ids: selected }
+      })
+      showToast('✅ Peça atualizada!')
       await fetchVipControl()
     } finally { setVipMiniBusy(false) }
   }
 
   async function deleteVipMiniature(item) {
-    if (!accessToken || !item?.id) return
-    if (!window.confirm(`Excluir “${item.title || 'esta miniatura'}”?`)) return
+    if (!accessToken || !item?.id || vipMiniBusy) throw new Error('Não foi possível iniciar a exclusão.')
     try {
       setVipMiniBusy(true)
       setVipMiniError('')
@@ -2872,10 +2877,9 @@ export default function AdminOrdersPage({
       const data = await resp.json().catch(() => ({}))
       if (!resp.ok)
         throw new Error(data?.error || 'Não foi possível excluir a miniatura.')
-      showToast('🗑️ Miniatura excluída.')
+      setVipCycleEditor(prev => ({ ...prev, selected_ids: (prev.selected_ids || []).filter(id => String(id) !== String(item.id)) }))
+      showToast('🗑️ Peça excluída.')
       await fetchVipControl()
-    } catch (e) {
-      setVipMiniError(e?.message || 'Falha ao excluir miniatura.')
     } finally {
       setVipMiniBusy(false)
     }
@@ -3890,7 +3894,7 @@ export default function AdminOrdersPage({
     deleteVipVoting,
     uploadVipMiniImage,
     createVipMiniature,
-    saveVipGallery,
+    saveVipMiniature,
     deleteVipMiniature,
     toggleVipCycleItem,
     loadVipCycleIntoEditor,

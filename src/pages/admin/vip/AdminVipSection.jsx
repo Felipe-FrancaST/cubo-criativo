@@ -1,4 +1,4 @@
-import VipPhotoEditor, { VipPhotoPicker } from './VipPhotoEditor.jsx'
+import VipPhotoEditor, { VipPhotoPicker, VipDeleteConfirm } from './VipPhotoEditor.jsx'
 import { vipGalleryImages } from '../../../../shared/vipGallery.js'
 import { vipItemCategory, vipItemLabel } from '../../../../shared/vipItemCategory.js'
 import React from 'react'
@@ -31,7 +31,7 @@ export default function AdminVipSection({ admin }) {
     nextMonthKey,
     fetchVipControl,
     createVipMiniature,
-    saveVipGallery,
+    saveVipMiniature,
     deleteVipMiniature,
     toggleVipCycleItem,
     loadVipCycleIntoEditor,
@@ -45,6 +45,7 @@ export default function AdminVipSection({ admin }) {
     vipCycleAudience,
   } = admin
   const [photoEditor, setPhotoEditor] = React.useState(null)
+  const [deleteEditor, setDeleteEditor] = React.useState(null)
   const [vipTab, setVipTab] = React.useState('cycles')
   const [libraryCycle, setLibraryCycle] = React.useState('all')
   const libraryItems = (vipControl.library || []).filter((item) => {
@@ -70,7 +71,8 @@ export default function AdminVipSection({ admin }) {
     .reverse()
   return (
     <div className="space-y-4">
-      {photoEditor && <VipPhotoEditor key={photoEditor.id} item={photoEditor} onSave={saveVipGallery} onClose={() => setPhotoEditor(null)} />}
+      {photoEditor && <VipPhotoEditor key={photoEditor.id} item={photoEditor} onSave={saveVipMiniature} onClose={() => setPhotoEditor(null)} />}
+      {deleteEditor && <VipDeleteConfirm key={deleteEditor.id} item={deleteEditor} onDelete={deleteVipMiniature} onClose={() => setDeleteEditor(null)} />}
       <SectionTitle
         icon="workspace_premium"
         title="Controle VIP"
@@ -406,7 +408,10 @@ export default function AdminVipSection({ admin }) {
                       {item.title}
                     </h4>
                     <button type="button" disabled={vipMiniBusy} onClick={() => setPhotoEditor(item)} className="mt-3 w-full rounded-lg border border-teal-300/20 px-2 py-2 text-xs text-teal-200 hover:bg-white/5">
-                      Editar fotos · {vipGalleryImages(item).length}
+                      Editar peça · {vipGalleryImages(item).length} foto(s)
+                    </button>
+                    <button type="button" disabled={vipMiniBusy} onClick={() => setDeleteEditor(item)} className="mt-2 w-full rounded-lg border border-red-500/20 px-2 py-2 text-xs text-red-200 hover:bg-red-500/10" aria-label={`Excluir ${item.title}`}>
+                      Excluir
                     </button>
                     <button
                       type="button"
@@ -434,58 +439,7 @@ export default function AdminVipSection({ admin }) {
             )}
           </section>
 
-          <div className="rounded-3xl bg-white/[0.03] ring-1 ring-white/10 p-4 md:p-5">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="text-lg font-bold text-white">
-                  Biblioteca cadastrada
-                </div>
-                <div className="mt-1 text-sm text-slate-400">
-                  Veja rapidamente o que já está no banco e remova cadastros que
-                  não serão usados.
-                </div>
-              </div>
-              <div className="text-xs text-slate-500">
-                {vipControl.library.length} item(ns)
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-              {(vipControl.library || []).slice(0, 18).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center gap-3 rounded-2xl bg-black/20 p-3 ring-1 ring-white/10"
-                >
-                  <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-black/30 ring-1 ring-white/10">
-                    {item.image_url ? (
-                      <img
-                        src={item.image_url}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : null}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-white">
-                      {item.title}
-                    </div>
-                    <div className="mt-1 text-[11px] text-slate-400">
-                      {item.cycle_key || 'Sem ciclo'} •{' '}
-                      {vipItemLabel(item)}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => deleteVipMiniature(item)}
-                    disabled={vipMiniBusy}
-                    className="rounded-xl px-2.5 py-2 text-xs text-red-200 ring-1 ring-red-500/20 hover:bg-red-500/10 disabled:opacity-50"
-                    aria-label={`Excluir ${item.title}`}
-                  >
-                    Excluir
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+
         </div>
 
         {vipControlLoading ? (
