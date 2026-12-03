@@ -18,6 +18,8 @@ export default function AdminBannersSection({ accessToken }) {
   const [draft, setDraft] = React.useState(DEFAULTS)
   const [saved, setSaved] = React.useState(DEFAULTS)
   const [loading, setLoading] = React.useState(true)
+  const [loaded, setLoaded] = React.useState(false)
+  const [reload, setReload] = React.useState(0)
   const [busy, setBusy] = React.useState('')
   const [error, setError] = React.useState('')
   const [message, setMessage] = React.useState('')
@@ -52,12 +54,14 @@ export default function AdminBannersSection({ accessToken }) {
   React.useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
+    setLoaded(false)
     request(null, controller.signal)
       .then(({ banner }) => {
         if (!controller.signal.aborted) {
           setDraft({ ...DEFAULTS, ...banner })
           setSaved({ ...DEFAULTS, ...banner })
           setError('')
+          setLoaded(true)
         }
       })
       .catch((e) => {
@@ -67,9 +71,9 @@ export default function AdminBannersSection({ accessToken }) {
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [request])
+  }, [request, reload])
   async function upload(key, file) {
-    if (!file || lock.current) return
+    if (!file || lock.current || !loaded) return
     setMessage('')
     setError('')
     if (
@@ -112,7 +116,7 @@ export default function AdminBannersSection({ accessToken }) {
     }
   }
   async function save() {
-    if (lock.current) return
+    if (lock.current || !loaded) return
     lock.current = true
     setBusy('save')
     setError('')
@@ -157,6 +161,10 @@ export default function AdminBannersSection({ accessToken }) {
       )}
       {loading ? (
         <p role="status">Carregando banners…</p>
+      ) : !loaded ? (
+        <button type="button" className="customer-secondary" onClick={() => setReload((value) => value + 1)}>
+          Tentar carregar novamente
+        </button>
       ) : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

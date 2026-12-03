@@ -8,7 +8,10 @@ export const DEFAULT_BANNER = {
 
 export function missingStorageObject(error) {
   const status = Number(error?.statusCode || error?.status || error?.originalError?.status)
-  return status === 404 || /not found|does not exist|no such (key|bucket)/i.test(String(error?.message || ''))
+  if (status === 401 || status === 403 || status >= 500) return false
+  const code = String(error?.code || error?.error || error?.originalError?.code || '').toLowerCase().replace(/[^a-z]/g, '')
+  return status === 404 || ['notfound', 'nosuchkey', 'nosuchbucket', 'objectnotfound', 'bucketnotfound'].includes(code) ||
+    /not found|does not exist|no such (key|bucket)/i.test(String(error?.message || ''))
 }
 
 function isBannerImage(value) {

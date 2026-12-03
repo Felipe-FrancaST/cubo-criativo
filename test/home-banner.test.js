@@ -151,3 +151,125 @@ test('salva imagens independentes e rejeita endereço externo', async () => {
     false
   )
 })
+
+test('bucket antigo que permite apenas imagens aceita a configuração JSON sem perder restrições', async () => {
+  const storage = fakeStorage()
+  const original = { public: true, allowed_mime_types: ['image/*'], file_size_limit: 1234567 }
+  const updates = []
+  storage.client.storage.getBucket = async () => ({ data: original })
+  storage.client.storage.updateBucket = async (name, options) => {
+    updates.push({ name, options })
+    original.allowed_mime_types = options.allowedMimeTypes
+    return { error: null }
+  }
+  const upload = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'upload', contentType: 'image/webp', size: 123 } }, upload,
+    { authorize: allowed, getClient: () => storage.client })
+  assert.equal(upload.statusCode, 200)
+  assert.equal(updates.length, 0)
+  const originalUpload = storage.client.storage.from().upload
+  storage.client.storage.from().upload = async (path, json, opts) => {
+    assert.equal(path, 'home-banners/config.json')
+    assert.equal(opts.contentType, 'application/json')
+    assert.equal(opts.upsert, true)
+    assert.ok(original.allowed_mime_types.includes('application/json'))
+    return originalUpload(path, json)
+  }
+  for (let i = 0; i < 2; i++) {
+    const save = response()
+    await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, save,
+      { authorize: allowed, getClient: () => storage.client })
+    assert.equal(save.statusCode, 200)
+  }
+  assert.deepEqual(updates, [{ name: 'site-assets', options: { public: true, allowedMimeTypes: ['image/*', 'application/json'], fileSizeLimit: 1234567 } }])
+  assert.equal(storage.writes, 2)
+})
+
+test('falha real ao gravar configuração não confirma publicação e preserva banner anterior', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.from().upload = async () => ({ error: { message: 'mime type application/json is not supported', statusCode: '415' } })
+  const res = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, res,
+    { authorize: allowed, getClient: () => storage.client })
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.body.stage, 'save')
+  assert.match(res.body.error, /gravar.*mime type/)
+  assert.equal(storage.writes, 0)
+  assert.deepEqual(storage.config, DEFAULT_BANNER)
+})
+
+test('falha de leitura não sobrescreve configuração existente mesmo com mensagem not found', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.from().download = async () => ({ error: { statusCode: 403, message: 'Object not found or access denied' } })
+  for (const method of ['GET', 'POST']) {
+    const res = response()
+    await handleAdminHomeBanner({ method, body: { operation: 'save', ...DEFAULT_BANNER } }, res,
+      { authorize: allowed, getClient: () => storage.client })
+    assert.equal(res.statusCode, 503)
+    assert.equal(res.body.stage, 'read')
+  }
+  assert.equal(storage.writes, 0)
+})
+
+test('bucket privado não é tornado público automaticamente', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.getBucket = async () => ({ data: { public: false, allowed_mime_types: ['image/*'] } })
+  storage.client.storage.updateBucket = async () => { assert.fail('Não deve mudar a visibilidade') }
+  const res = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, res,
+    { authorize: allowed, getClient: () => storage.client })
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.body.stage, 'bucket')
+  assert.equal(storage.writes, 0)
+})
+
+test('erro de atualização das permissões não grava nem confirma configuração', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.getBucket = async () => ({ data: { public: true, allowed_mime_types: ['image/png'] } })
+  storage.client.storage.updateBucket = async () => ({ error: { message: 'Bucket update denied' } })
+  const res = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, res,
+    { authorize: allowed, getClient: () => storage.client })
+  assert.equal(res.statusCode, 503)
+  assert.equal(res.body.stage, 'bucket')
+  assert.equal(storage.writes, 0)
+})
+
+test('configuração ausente com código NoSuchKey permite usar padrão e salvar', async () => {
+  const storage = fakeStorage()
+  storage.client.storage.from().download = async () => ({ error: { statusCode: 400, code: 'NoSuchKey', message: 'Missing' } })
+  const query = { select: () => query, eq: () => query, or: () => query, order: () => query, limit: () => query, maybeSingle: async () => ({ error: { code: 'PGRST205' } }) }
+  storage.client.from = () => query
+  const res = response()
+  await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...DEFAULT_BANNER } }, res,
+    { authorize: allowed, getClient: () => storage.client })
+  assert.equal(res.statusCode, 200)
+  assert.equal(storage.writes, 1)
+})
+
+test('salva banners diferentes de desktop e celular e devolve ambos na leitura pública', async () => {
+  const { handlePublicHomeBanner } = await import('../server/homeBanner.js')
+  const previousOrigin = process.env.SUPABASE_URL
+  process.env.SUPABASE_URL = 'https://project.supabase.co'
+  try {
+    const storage = fakeStorage()
+    const config = {
+      image_url: 'https://project.supabase.co/storage/v1/object/public/site-assets/home-banners/abc-123.webp',
+      mobile_image_url: 'https://project.supabase.co/storage/v1/object/public/site-assets/home-banners/def-456.png',
+    }
+    const opts = { authorize: allowed, getClient: () => storage.client }
+    const saved = response()
+    await handleAdminHomeBanner({ method: 'POST', body: { operation: 'save', ...config } }, saved, opts)
+    assert.equal(saved.statusCode, 200)
+    assert.deepEqual(saved.body.banner, config)
+    const loaded = response()
+    await handleAdminHomeBanner({ method: 'GET' }, loaded, opts)
+    assert.deepEqual(loaded.body.banner, config)
+    const published = response()
+    await handlePublicHomeBanner({ method: 'GET' }, published, opts)
+    assert.deepEqual(published.body, { banner: config, source: 'storage', degraded: false })
+  } finally {
+    if (previousOrigin === undefined) delete process.env.SUPABASE_URL
+    else process.env.SUPABASE_URL = previousOrigin
+  }
+})
