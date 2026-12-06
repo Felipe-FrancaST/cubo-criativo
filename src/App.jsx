@@ -1,6 +1,7 @@
 import { isValidScaleChoice } from './lib/scaleSelection.js'
 import { normalizeCartQuantity, changeCartQuantity } from './lib/cartQuantity.js'
 import { restoreProductScroll } from './lib/restoreProductScroll.js'
+import { sortCatalogProducts } from './lib/catalogOrder.js'
 // src/App.jsx
 import React from 'react'
 import useMobileViewport from './lib/useMobileViewport.js'
@@ -255,6 +256,8 @@ function mapProductRow(row) {
     active: row?.active !== false,
     tags: normalizeTextArray(row?.tags),
     category: row?.category ? String(row.category) : '',
+    // A data de cadastro é a referência de lançamento apenas no catálogo.
+    catalogCreatedAt: row?.created_at ?? null,
     defaultVariant: row?.default_variant ? String(row.default_variant) : '',
     variants,
   }
@@ -1543,14 +1546,14 @@ export default function App() {
   )
   const catalogoItems = React.useMemo(
     () =>
-      allCatalogItems.filter(
+      sortCatalogProducts(allCatalogItems.filter(
         (p) => String(p?.status || 'catalogo').toLowerCase() === 'catalogo'
-      ),
+      )),
     [allCatalogItems]
   )
   const rpgSobEncomenda = React.useMemo(
-    () => catalogoItems.filter((p) => p._isRpg),
-    [catalogoItems]
+    () => allCatalogItems.filter((p) => p._isRpg && String(p?.status || 'catalogo').toLowerCase() === 'catalogo'),
+    [allCatalogItems]
   )
 
   const featured = React.useMemo(() => {

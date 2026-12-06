@@ -10,7 +10,8 @@ test('administração oferece chaveiros como categoria de produto', () => {
 
 test('catálogo possui filtro específico para chaveiros', () => {
   const catalog = content('src/pages/CatalogPage.jsx');
-  assert.match(catalog, /category === 'chaveiros'/);
+  assert.match(catalog, /import \{ resolveCatalogType \} from/);
+  assert.match(content('src/lib/catalogOrder.js'), /category === 'chaveiros'/);
   assert.match(catalog, /\{ id: 'chaveiros', label: 'Chaveiros' \}/);
 });
 

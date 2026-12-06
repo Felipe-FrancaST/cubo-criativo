@@ -2,6 +2,7 @@ import React from 'react'
 import useDialog from '../lib/useDialog.js'
 import StorefrontSearch from '../components/StorefrontSearch.jsx'
 import StorefrontProductGrid from '../components/StorefrontProductGrid.jsx'
+import { resolveCatalogType } from '../lib/catalogOrder.js'
 
 function readParam(name, fallback = '') {
   if (typeof window === 'undefined') return fallback
@@ -14,16 +15,6 @@ function readParam(name, fallback = '') {
 
 function normalizeText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
-}
-
-function resolveCatalogType(product) {
-  const category = normalizeText(product?.category)
-  const typeLabel = normalizeText(product?._typeLabel)
-  if (category === 'chaveiros' || category === 'chaveiro') return 'chaveiros'
-  if (category === 'brincos' || category === 'brinco') return 'brincos'
-  if (category === 'rpg' || typeLabel.includes('rpg')) return 'rpg'
-  if (['action figures', 'action figure', 'action'].includes(category) || typeLabel.includes('action')) return 'action'
-  return 'outros'
 }
 
 function isInternalTag(tag) {

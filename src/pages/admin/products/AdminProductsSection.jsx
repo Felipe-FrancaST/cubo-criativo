@@ -1395,7 +1395,7 @@ export default function AdminProductsSection({ onNotify }) {
                 className="mt-2 w-full rounded-xl bg-black/20 px-3 py-3 text-white ring-1 ring-white/10 outline-none focus:ring-cyan-300/40"
               />
               <span className="mt-1 block text-xs text-slate-500">
-                Números menores aparecem primeiro. O padrão é 1000.
+                Números menores aparecem primeiro nas listagens com ordem manual. No catálogo, a categoria e a data de cadastro têm prioridade. O padrão é 1000.
               </span>
             </label>
           </div>
