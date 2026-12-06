@@ -300,7 +300,8 @@
   color: #dceef3;
   font-size: 14px;
   line-height: 1.75;
-  white-space: pre-line;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .product-option-select-wrap {
   position: relative;

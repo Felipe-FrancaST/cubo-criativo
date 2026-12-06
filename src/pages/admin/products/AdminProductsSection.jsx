@@ -834,7 +834,7 @@ export default function AdminProductsSection({ onNotify }) {
     setFormError('')
     setLastSaved(null)
     const name = String(form.name || '').trim()
-    const description = String(form.description || '').trim()
+    const description = String(form.description || '').replace(/\r\n?/g, '\n')
     const variantDrafts = Array.isArray(form.variants) ? form.variants : []
     const normalizedVariants = variantDrafts.map((variant) => ({
       label: String(variant?.label || '').trim(),
@@ -854,7 +854,7 @@ export default function AdminProductsSection({ onNotify }) {
     catch (error) { return setFormError(error.message) }
     const sortOrder = Math.trunc(Number(form.sortOrder || 1000))
     if (name.length < 2) return setFormError('Informe o nome do produto.')
-    if (description.length < 10)
+    if (description.trim().length < 10)
       return setFormError('Escreva uma descrição com pelo menos 10 caracteres.')
     if (normalizedVariants.length) {
       const invalidLabelIndex = normalizedVariants.findIndex(

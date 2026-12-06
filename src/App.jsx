@@ -2,6 +2,7 @@ import { isValidScaleChoice } from './lib/scaleSelection.js'
 import { normalizeCartQuantity, changeCartQuantity } from './lib/cartQuantity.js'
 import { restoreProductScroll } from './lib/restoreProductScroll.js'
 import { sortCatalogProducts } from './lib/catalogOrder.js'
+import { normalizeProductDescription } from './lib/productDescription.js'
 // src/App.jsx
 import React from 'react'
 import useMobileViewport from './lib/useMobileViewport.js'
@@ -180,14 +181,6 @@ function slugifyName(name) {
     .replace(/^-|-$/g, '')
 }
 
-function normalizeDescription(v) {
-  if (v === null || v === undefined) return ''
-  const s = String(v).replace(/\s+/g, ' ').trim()
-  // alguns registros antigos ficaram com texto sentinela
-  if (!s || s.toUpperCase() === 'EMPTY') return ''
-  return s
-}
-
 function mapProductRow(row) {
   const promoActive = !!row?.promo
   const promoPriceCents = toInt(row?.price_cents ?? 0)
@@ -231,7 +224,7 @@ function mapProductRow(row) {
     slug: row?.slug ? String(row.slug) : slugifyName(row?.name),
     nome: row?.name ? String(row.name) : '',
     // Mantém compatibilidade com o front (campo "descricao"), mas vem do Supabase ("description")
-    descricao: normalizeDescription(row?.description),
+    descricao: normalizeProductDescription(row?.description),
     img,
     imgs,
     status: row?.status ? String(row.status) : 'catalogo',

@@ -203,7 +203,7 @@
   line-height: 1.7;
 }
 .product-card-description > p {
-  white-space: pre-line;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .product-card-description dl {
@@ -606,6 +606,10 @@
 }
 .account-favorite > div {
   flex: 1;
+}
+.account-favorite p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .account-favorite .account-inline-actions {
   margin-top: 10px;

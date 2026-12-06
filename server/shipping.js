@@ -1,5 +1,5 @@
 /** Cotações SuperFrete: somente no servidor, sempre sobre caixas reais. */
-import { DEFAULT_SCALE_RULES, normalizedScale, validateScaleRules } from './shippingScaleRules.js';
+import { DEFAULT_SCALE_RULES, normalizedScale, validateScaleRules, action12PackageKey } from './shippingScaleRules.js';
 const SMALL = { length: 13, width: 11, height: 10, weight: 0.3 };
 const BIG_MINI = { length: 20, width: 20, height: 20, weight: 1 };
 const FIGURES = {
@@ -58,6 +58,11 @@ function selectRuleForItem(item, rules) {
   const kind = hintMini ? 'miniature' : 'action';
   // Quando o produto não possui escala, miniaturas RPG antigas usam a regra padrão de 32 mm.
   const scale = itemScale || nameScale || (kind === 'miniature' ? '32 mm' : '');
+  // Miniaturas grandes usam uma caixa por peça, vinculada à figure de 12 cm.
+  // Não dependem de uma nova regra persistida no banco nem mudam a categoria de taxa.
+  if (kind === 'miniature' && scale === '75 mm') {
+    return { kind, scale, package_key: action12PackageKey(rules), individual: true };
+  }
   const rule = rules.find(r => r.kind === kind && normalizedScale(r.scale) === scale);
   if (!rule) throw new Error(`Não há embalagem cadastrada para ${scale || `a escala de ${name || 'produto'}`}. Cadastre esta escala no frete administrativo.`);
   return rule;
@@ -90,6 +95,8 @@ export function packShipment({ type, items = [], kind = '', plan = null, setting
     const rule = selectRuleForItem(item, rules);
     if (rule.kind === 'action') {
       for (let i = 0; i < qty; i++) parcels.push({ ...boxes[rule.package_key], category: `action-${rule.scale}`, scale: rule.scale });
+    } else if (rule.individual) {
+      for (let i = 0; i < qty; i++) parcels.push({ ...boxes[rule.package_key], category: `miniaturas-${rule.scale}`, scale: rule.scale, quantity: 1 });
     } else {
       const old = groups.get(rule.id);
       groups.set(rule.id, { rule, qty: (old?.qty ?? 0) + qty });

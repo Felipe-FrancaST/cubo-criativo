@@ -15,6 +15,15 @@ export function normalizedScale(value) {
   return `${number} ${match[2].toLowerCase()}`;
 }
 
+/** A escala de 75 mm acompanha a caixa atualmente vinculada à figure de 12 cm. */
+export function action12PackageKey(rules = DEFAULT_SCALE_RULES) {
+  return rules.find(rule => rule.kind === 'action' && normalizedScale(rule.scale) === '12 cm')?.package_key || 'action_12';
+}
+
+export function isLinkedMiniature75(rule) {
+  return rule.kind === 'miniature' && normalizedScale(rule.scale) === '75 mm';
+}
+
 export function validateScaleRules(rules, packages) {
   if (!Array.isArray(rules) || rules.length > 80) throw new Error('A lista de escalas deve ter até 80 itens.');
   const ids = new Set(), uniques = new Set();
