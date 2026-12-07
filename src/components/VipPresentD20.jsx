@@ -999,8 +999,9 @@ export default function VipPresentD20({
                   <p className="mt-2 text-sm leading-6 text-cyan-50/90">
                     Você liberou uma miniatura personalizada exclusiva 🎁.
                   </p>
-                  {String(rollData.claim_status || '').toLowerCase() ===
-                  'requested' ? (
+                  {rollData.claim_status === 'resolved' ? (
+                    <div className="mt-3 rounded-xl bg-black/25 px-4 py-3 text-sm text-cyan-50">Solicitação atendida.</div>
+                  ) : ['requested', 'contacting'].includes(String(rollData.claim_status || '').toLowerCase()) ? (
                     <div className="mt-3 rounded-xl bg-black/25 px-4 py-3 text-sm text-cyan-50">
                       {claimMessage ||
                         'Entraremos em contato com você, aguarde.'}

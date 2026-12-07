@@ -1,3 +1,4 @@
+import AdminVipPrizeRequests from './AdminVipPrizeRequests.jsx'
 import AdminOrderMobileList from './AdminOrderMobileList.jsx'
 import { SectionTitle } from '../orders/AdminOrdersComponents.jsx'
 import {
@@ -72,6 +73,7 @@ export default function AdminOrdersSection({ admin }) {
           </button>
         }
       />
+      <AdminVipPrizeRequests accessToken={admin.accessToken} count={admin.prizeAlerts} onChange={admin.refreshPrizeAlerts} />
 
       <div className="rounded-[28px] bg-gradient-to-br from-white/[0.06] to-white/[0.025] ring-1 ring-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.25)] backdrop-blur-sm p-4 md:p-5">
         <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-end md:justify-between">

@@ -56,6 +56,7 @@ export async function evaluateCustomCoupon(sb, { code, user, baseCents }) {
   const { data: coupon, error } = await sb.from('coupons').select('*').eq('code', normalized).maybeSingle();
   if (error) throw error;
   if (!coupon) throw new Error('Cupom não encontrado.');
+  if (coupon.source === 'vip_present_d20' && String(coupon.user_id) !== String(user.id)) throw new Error('Este cupom VIP pertence a outra conta.');
   // Cupons de produto abrangentes podem valer para encomendas; cupons de
   // produtos específicos, planos VIP e frete não são aplicáveis.
   const appliesTo = String(coupon.applies_to || 'products').toLowerCase();

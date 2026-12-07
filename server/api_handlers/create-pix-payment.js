@@ -119,6 +119,7 @@ async function couponAlreadyUsedByCpf(sb, { couponCode, cpf }) {
 }
 
 async function ensureCouponCpfAllowed(sb, { coupon, currentUser }) {
+  if (coupon.source === 'vip_present_d20' && String(coupon.user_id) !== String(currentUser.id)) return { ok: false, status: 403, error: 'Este cupom VIP pertence a outra conta.' };
   const currentCpf = await getUserCpf(sb, currentUser.id);
   if (!currentCpf) return { ok: false, status: 400, error: "Complete seu CPF no perfil para usar cupom." };
 
@@ -208,6 +209,21 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Este upgrade não está disponível.' });
       }
 
+      const upgradeCouponCode = String(body.coupon_code || '').trim().toUpperCase();
+      let upgradeDiscount = 0;
+      if (upgradeCouponCode) {
+        const { data: coupon, error } = await sb.from('coupons').select('*').eq('code', upgradeCouponCode).maybeSingle();
+        if (error) throw error;
+        if (!coupon) return res.status(400).json({ error: 'Cupom não encontrado.' });
+        const gate = await ensureCouponCpfAllowed(sb, { coupon, currentUser: user });
+        if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
+        const allowedPlans = Array.isArray(coupon.vip_plan_ids) ? coupon.vip_plan_ids.map(String) : [];
+        if (!couponAllowsCategory(coupon.applies_to, 'vip') || (allowedPlans.length && !allowedPlans.includes(String(toPlan.id)))) return res.status(400).json({ error: 'Este cupom não é válido para este plano.' });
+        const calc = calcCouponDiscount({ subtotal: diff, coupon });
+        if (!calc.valid) return res.status(400).json({ error: 'Cupom inválido, expirado ou já usado.' });
+        upgradeDiscount = calc.discount;
+      }
+      const upgradeTotal = Number((diff - upgradeDiscount).toFixed(2));
       const orderId = crypto.randomUUID();
       const activeVipCycleKey = await getActiveVipCycleKey(sb);
 
@@ -216,7 +232,9 @@ export default async function handler(req, res) {
         user_id: user.id,
         status: 'pending',
         currency: 'BRL',
-        total: diff,
+        total: upgradeTotal,
+        coupon_code: upgradeCouponCode || null,
+        coupon_discount: upgradeDiscount,
         payment_provider: 'mercado_pago',
         production_status: 'upgrade',
         order_type: 'vip_upgrade',
@@ -242,7 +260,7 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: { 'X-Idempotency-Key': idempotencyKey },
         body: JSON.stringify({
-          transaction_amount: diff,
+          transaction_amount: upgradeTotal,
           description: `Upgrade VIP ${String(currentPlan?.short_name || currentPlan?.name || 'VIP')} → ${String(toPlan?.short_name || toPlan?.name || 'VIP')}`.slice(0, 120),
           payment_method_id: 'pix',
           payer: { email: String(user.email || '').trim() },
@@ -254,6 +272,8 @@ export default async function handler(req, res) {
             vip_plan_id: toPlan.id,
             vip_upgrade_from: currentPlan?.id || null,
             vip_upgrade_to: toPlan.id,
+            coupon_code: upgradeCouponCode || null,
+            coupon_discount: upgradeDiscount,
             items_json: serializeResolvedItems(upgradeItems),
           },
           notification_url: `${origin}/api/mp-webhook`,

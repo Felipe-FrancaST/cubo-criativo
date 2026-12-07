@@ -2072,6 +2072,19 @@ export default function AdminOrdersPage({
       return 'dashboard'
     }
   })
+  const [prizeAlerts, setPrizeAlerts] = React.useState(0)
+  const refreshPrizeAlerts = React.useCallback(async () => {
+    if (!canOperate || !accessToken) return
+    try {
+      const response = await fetch('/api/admin?action=vip-prize-count', { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' })
+      if (response.ok) setPrizeAlerts(Number((await response.json()).count || 0))
+    } catch { /* Preserve the last count when offline. */ }
+  }, [accessToken, canOperate])
+  React.useEffect(() => {
+    refreshPrizeAlerts()
+    const timer = window.setInterval(refreshPrizeAlerts, 45000)
+    return () => window.clearInterval(timer)
+  }, [refreshPrizeAlerts, section])
   const [withdrawalAlerts, setWithdrawalAlerts] = React.useState(0)
   React.useEffect(() => {
     if (!canManageBusiness || !accessToken) return undefined
@@ -3748,6 +3761,7 @@ export default function AdminOrdersPage({
   // Contexto único do painel: cada módulo administrativo recebe apenas uma referência estável
   // ao estado/ações já existentes, evitando duplicar lógica ou consultas ao banco.
   const adminContext = {
+    prizeAlerts, refreshPrizeAlerts,
     user,
     accessToken,
     isAdmin,
@@ -4045,6 +4059,9 @@ export default function AdminOrdersPage({
       <span>{label}</span>
       {key === 'orders' && stats.total > 0 ? (
         <span className="admin-nav-count">{stats.total}</span>
+      ) : null}
+      {key === 'orders' && prizeAlerts > 0 ? (
+        <span className="admin-nav-count bg-amber-400/20 text-amber-200" aria-label={`${prizeAlerts} prêmios VIP pendentes`}>🎁 {prizeAlerts}</span>
       ) : null}
       {key === 'affiliates' && withdrawalAlerts > 0 ? (
         <span className="admin-nav-count" aria-label={`${withdrawalAlerts} saques aguardando pagamento`}>{withdrawalAlerts}</span>

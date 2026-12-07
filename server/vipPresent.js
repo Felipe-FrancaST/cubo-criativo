@@ -44,14 +44,17 @@ export function makeVipPresentCouponCode() {
   return `VIP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
-export function getVipPresentCouponPayload({ userId, cycleKey, rollValue, reward }) {
-  if (!reward || reward.kind !== 'coupon' || !reward.coupon) return null;
+export function getVipPresentCouponPayload({ userId, cycleKey, reward }) {
+  if (!reward?.coupon) return null;
   const expiresAt = new Date();
-  expiresAt.setUTCDate(expiresAt.getUTCDate() + 45);
+  expiresAt.setUTCDate(expiresAt.getUTCDate() + (reward.validity_days || 45));
   return {
     code: makeVipPresentCouponCode(),
     user_id: userId,
-    label: reward.label,
+    label: reward.coupon_label || reward.label,
+    applies_to: 'both',
+    product_ids: [],
+    vip_plan_ids: [],
     discount_type: reward.coupon.discount_type,
     discount_value: reward.coupon.discount_value,
     min_order_value: reward.coupon.min_order_value || 0,
@@ -61,23 +64,27 @@ export function getVipPresentCouponPayload({ userId, cycleKey, rollValue, reward
     used_count: 0,
     source: 'vip_present_d20',
     week_key: cycleKey,
-    metadata: { cycle_key: cycleKey, roll_value: rollValue, reward_kind: reward.kind },
   };
 }
 
 export function serializeVipPresentRoll(row, coupon = null) {
   if (!row) return null;
-  const reward = getVipPresentReward(row.roll_value);
+  const legacy = getVipPresentReward(row.roll_value);
+  const kind = row.reward_kind || legacy.kind;
+  const label = row.reward_label || legacy.label;
+  const reward = kind === 'prize' ? getVipPresentReward(20) : kind === 'coupon'
+    ? { title: 'Cupom liberado', message: `${label}. O cupom foi salvo na sua conta.` }
+    : getVipPresentReward(1);
   return {
     id: row.id,
     cycle_key: row.cycle_key,
     roll_value: Number(row.roll_value || 0),
-    reward_kind: row.reward_kind || reward.kind,
-    reward_label: row.reward_label || reward.label,
+    reward_kind: kind,
+    reward_label: label,
     reward_title: reward.title,
     reward_message: reward.message,
     coupon_code: row.coupon_code || null,
-    claim_status: row.claim_status || null,
+    claim_status: row.prize_resolved_at ? 'resolved' : row.claim_status || null,
     claimed_at: row.claimed_at || null,
     created_at: row.created_at || null,
     coupon: coupon
@@ -94,4 +101,42 @@ export function serializeVipPresentRoll(row, coupon = null) {
         }
       : null,
   };
+}
+
+// Defaults retain the existing reward table. The final face always retains the physical prize.
+export function defaultVipPresentSettings() {
+  return Array.from({ length: 20 }, (_, i) => {
+    const reward = getVipPresentReward(i + 1);
+    return { roll: i + 1, type: reward.coupon?.discount_type || 'none', value: reward.coupon?.discount_value || 0, validity_days: 45 };
+  });
+}
+
+export function normalizeVipPresentSettings(input) {
+  if (!Array.isArray(input) || input.length !== 20) throw new Error('Configure os 20 resultados do D20.');
+  const rows = input.map(row => {
+    const roll = Number(row?.roll), type = String(row?.type || ''), value = Number(row?.value), days = Number(row?.validity_days);
+    if (!Number.isInteger(roll) || roll < 1 || roll > 20 || !['none', 'percent', 'fixed_min'].includes(type)) throw new Error('Resultado ou tipo de prêmio inválido.');
+    if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error(`Resultado ${roll}: validade entre 1 e 3650 dias.`);
+    if (type !== 'none' && (!Number.isFinite(value) || value <= 0 || value > (type === 'percent' ? 100 : 100000) || Math.abs(value * 100 - Math.round(value * 100)) > 0.000001)) throw new Error(`Resultado ${roll}: desconto inválido.`);
+    return { roll, type, value: type === 'none' ? 0 : value, validity_days: days };
+  }).sort((a,b) => a.roll - b.roll);
+  if (rows.some((row,i) => row.roll !== i + 1)) throw new Error('Cada resultado deve aparecer uma única vez.');
+  return rows;
+}
+
+export function configuredVipPresentReward(roll, settings) {
+  const row = settings.find(r => r.roll === roll);
+  if (!row) throw new Error('Configuração do prêmio indisponível.');
+  const base = getVipPresentReward(roll);
+  const coupon = row.type === 'none' ? null : { discount_type: row.type, discount_value: row.value, min_order_value: 0 };
+  const label = coupon ? `Cupom de ${row.type === 'percent' ? `${row.value.toLocaleString('pt-BR')}%` : row.value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} de desconto` : '';
+  if (roll === 20) return { ...base, label: coupon ? `${base.label} + ${label}` : base.label, coupon, coupon_label: label, validity_days: row.validity_days };
+  if (!coupon) return { ...getVipPresentReward(1), coupon: null };
+  return { kind: 'coupon', label, title: 'Cupom liberado', message: `Você ganhou ${label[0].toLowerCase() + label.slice(1)}. O cupom já foi salvo na sua conta.`, coupon, validity_days: row.validity_days };
+}
+
+export async function loadVipPresentSettings(sb) {
+  const { data, error } = await sb.from('vip_present_settings').select('rewards').eq('id', 1).maybeSingle();
+  if (error) throw error;
+  return data ? normalizeVipPresentSettings(data.rewards) : defaultVipPresentSettings();
 }

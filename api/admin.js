@@ -1,3 +1,4 @@
+import { handleVipPrizesAdmin } from '../server/admin/vipPrizes.js'
 import { vipOptionEditPayload } from '../shared/vipOptionEdit.js'
 import { vipGalleryPayload } from '../shared/vipGallery.js'
 import { vipItemStorage } from '../shared/vipItemCategory.js'
@@ -2755,7 +2756,7 @@ async function loadVipPresentRolls(sb, vipOrders) {
   let resp = await sb
     .from('vip_present_rolls')
     .select(
-      'id,user_id,cycle_key,roll_value,reward_kind,reward_label,coupon_code,claim_status,claimed_at,created_at'
+      'id,user_id,cycle_key,roll_value,reward_kind,reward_label,coupon_code,claim_status,claimed_at,created_at,prize_resolved_at'
     )
     .in('user_id', userIds)
     .in('cycle_key', cycles)
@@ -2807,6 +2808,7 @@ async function loadVipPresentRolls(sb, vipOrders) {
     const coupon = couponCode ? couponByCode.get(couponCode) || null : null
     byKey.set(key, {
       ...row,
+      claim_status: row.prize_resolved_at ? 'resolved' : row.claim_status,
       coupon: coupon
         ? {
             code: coupon.code,
@@ -5401,6 +5403,7 @@ export default async function handler(req, res) {
     if (action === 'delete-order') return await handleDeleteOrder(req, res)
     if (action === 'bulk-delete-orders')
       return await handleBulkDeleteOrders(req, res)
+    if (['vip-prize-settings', 'vip-prize-count', 'vip-prize-requests'].includes(action)) return await handleVipPrizesAdmin(req, res, action, readJsonBody)
     if (action === 'vip-control') return await handleVipControl(req, res)
     if (action === 'vip-create-option')
       return await handleVipCreateOption(req, res)

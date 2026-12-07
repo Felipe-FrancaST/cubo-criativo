@@ -1,3 +1,4 @@
+import VipCheckoutCoupon from './vip-area/VipCheckoutCoupon.jsx'
 import { vipItemCategory, vipItemLabel } from '../../shared/vipItemCategory.js'
 import React from 'react'
 import Modal from './Modal.jsx'
@@ -152,6 +153,8 @@ export default function VipAreaModal({
   const [upgradeBusy, setUpgradeBusy] = React.useState(false)
   const [upgradePayOpen, setUpgradePayOpen] = React.useState(false)
   const [upgradePayMethod, setUpgradePayMethod] = React.useState('pix') // 'pix' | 'card'
+  const [upgradeCoupon, setUpgradeCoupon] = React.useState({code:'',busy:false,applied:false,discount:0})
+  const [renewCoupon, setRenewCoupon] = React.useState({code:'',busy:false,applied:false,discount:0})
   const [upgradeSuccess, setUpgradeSuccess] = React.useState(false)
   const [renewBusy, setRenewBusy] = React.useState(false)
   const [renewPayOpen, setRenewPayOpen] = React.useState(false)
@@ -1214,6 +1217,9 @@ export default function VipAreaModal({
     }
   }
 
+  React.useEffect(() => { setUpgradeCoupon({code:'',busy:false,applied:false,discount:0}) }, [upgradePayOpen, selectedUpgradePlan?.id, upgradeDiffCents])
+  React.useEffect(() => { setRenewCoupon({code:'',busy:false,applied:false,discount:0}) }, [renewPayOpen, selectedPlan?.id, currentPriceCents])
+
   async function startUpgradePix() {
     if (!user || !isVip) return
     if (!selectedUpgradePlan?.id) return
@@ -1236,7 +1242,7 @@ export default function VipAreaModal({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${jwt}`,
         },
-        body: JSON.stringify({ to_plan_id: selectedUpgradePlan.id }),
+        body: JSON.stringify({ to_plan_id: selectedUpgradePlan.id, coupon_code: upgradeCoupon.applied ? upgradeCoupon.code : null }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok)
@@ -1283,6 +1289,7 @@ export default function VipAreaModal({
         body: JSON.stringify({
           mode: 'vip_upgrade',
           to_plan_id: selectedUpgradePlan.id,
+          coupon_code: upgradeCoupon.applied ? upgradeCoupon.code : null,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -1522,6 +1529,7 @@ export default function VipAreaModal({
         },
         body: JSON.stringify({
           vip_plan_id: selectedPlan.id,
+          coupon_code: renewCoupon.applied ? renewCoupon.code : null,
           shipping_service_id: renewShipping?.service_id || null,
           expected_shipping_cents: renewShipping?.price_cents || 0,
           description: `Renovação ${selectedPlan.id}`,
@@ -1539,6 +1547,7 @@ export default function VipAreaModal({
         ticket_url: data?.ticket_url || '',
       })
       setRenewPixStatus(String(data?.status || '').toLowerCase())
+      setRenewPayOpen(false)
       setMsg('Pix de renovação gerado.')
     } catch (e) {
       setMsg(String(e?.message || 'Não foi possível iniciar a renovação.'))
@@ -1558,13 +1567,13 @@ export default function VipAreaModal({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({ vip_plan_id: selectedPlan.id, shipping_service_id: renewShipping?.service_id || null, expected_shipping_cents: renewShipping?.price_cents || 0 }),
+        body: JSON.stringify({ vip_plan_id: selectedPlan.id, coupon_code: renewCoupon.applied ? renewCoupon.code : null, shipping_service_id: renewShipping?.service_id || null, expected_shipping_cents: renewShipping?.price_cents || 0 }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok)
         throw new Error(data?.error || 'Não foi possível iniciar a renovação.')
       if (data?.url) {
-        setUpgradePayOpen(false)
+        setRenewPayOpen(false)
         window.location.href = data.url
         return
       }
@@ -2126,18 +2135,16 @@ export default function VipAreaModal({
                   </div>
                 </div>
 
-                <div className="checkout-total-bar"><span>Total do upgrade</span><strong>{fmtBRLFromCents(upgradeDiffCents)}</strong></div>
+                {msg && <p role="status" className="my-2 text-sm text-slate-200">{msg}</p>}
+                {upgradePayOpen && <VipCheckoutCoupon key={`${selectedUpgradePlan?.id}:${upgradeDiffCents}`} token={accessToken} planId={selectedUpgradePlan?.id} subtotalCents={upgradeDiffCents} value={upgradeCoupon} onChange={setUpgradeCoupon} disabled={upgradeBusy} />}
+                <div className="checkout-total-bar"><span>Total do upgrade</span><strong>{fmtBRLFromCents(upgradeDiffCents - upgradeCoupon.discount)}</strong></div>
                 <div className="mt-4 grid gap-3">
                   <PaymentChoice value={upgradePayMethod} onChange={setUpgradePayMethod} disabled={upgradeBusy} />
                   <PaymentActionButton
-                    method={upgradePayMethod} loading={upgradeBusy} disabled={upgradeBusy || !selectedUpgradePlan}
+                    method={upgradePayMethod} loading={upgradeBusy} disabled={upgradeBusy || !selectedUpgradePlan || upgradeCoupon.busy || (!!upgradeCoupon.code.trim() && !upgradeCoupon.applied)}
                     onClick={async () => {
-                      try {
-                        if (upgradePayMethod === 'pix') await startUpgradePix()
-                        else await startUpgradeCard()
-                      } finally {
-                        setUpgradePayOpen(false)
-                      }
+                      if (upgradePayMethod === 'pix') await startUpgradePix()
+                      else await startUpgradeCard()
                     }}
                     loadingLabel={upgradePayMethod === 'pix' ? 'Gerando Pix…' : 'Preparando pagamento…'}
                     label={upgradePayMethod === 'pix' ? 'Pagar upgrade com Pix' : 'Pagar upgrade com cartão'}
@@ -2170,18 +2177,16 @@ export default function VipAreaModal({
                 <ShippingSelector token={accessToken} active={renewPayOpen && !!selectedPlan}
                   request={selectedPlan ? { type: 'vip', vip_plan_id: selectedPlan.id } : null}
                   onSelect={setRenewShipping} disabled={renewBusy} />
-                <div className="checkout-total-bar"><span>Renovação com frete</span><strong>{renewShipping ? fmtBRLFromCents(currentPriceCents + renewShipping.price_cents) : 'Selecione o frete'}</strong></div>
+                {msg && <p role="status" className="my-2 text-sm text-slate-200">{msg}</p>}
+                {renewPayOpen && <VipCheckoutCoupon key={`${selectedPlan?.id}:${currentPriceCents}`} token={accessToken} planId={selectedPlan?.id} subtotalCents={currentPriceCents} value={renewCoupon} onChange={setRenewCoupon} disabled={renewBusy} />}
+                <div className="checkout-total-bar"><span>Renovação com frete</span><strong>{renewShipping ? fmtBRLFromCents(currentPriceCents - renewCoupon.discount + renewShipping.price_cents) : 'Selecione o frete'}</strong></div>
                 <div className="mt-4 grid gap-3">
                   <PaymentChoice value={renewPayMethod} onChange={setRenewPayMethod} disabled={renewBusy} />
                   <PaymentActionButton
-                    method={renewPayMethod} loading={renewBusy} disabled={renewBusy || !renewShipping}
+                    method={renewPayMethod} loading={renewBusy} disabled={renewBusy || !renewShipping || renewCoupon.busy || (!!renewCoupon.code.trim() && !renewCoupon.applied)}
                     onClick={async () => {
-                      try {
-                        if (renewPayMethod === 'pix') await startRenewPix()
-                        else await startRenewCard()
-                      } finally {
-                        setRenewPayOpen(false)
-                      }
+                      if (renewPayMethod === 'pix') await startRenewPix()
+                      else await startRenewCard()
                     }}
                     loadingLabel={renewPayMethod === 'pix' ? 'Gerando Pix…' : 'Preparando pagamento…'}
                     label={renewPayMethod === 'pix' ? 'Renovar com Pix' : 'Renovar com cartão'}

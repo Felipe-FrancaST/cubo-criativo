@@ -1,3 +1,4 @@
+import AdminVipPrizes from './AdminVipPrizes.jsx'
 import VipPhotoEditor, { VipPhotoPicker, VipDeleteConfirm } from './VipPhotoEditor.jsx'
 import { vipGalleryImages } from '../../../../shared/vipGallery.js'
 import { vipItemCategory, vipItemLabel } from '../../../../shared/vipItemCategory.js'
@@ -135,6 +136,7 @@ export default function AdminVipSection({ admin }) {
           ['cycles', 'calendar_month', 'Ciclos e assinantes'],
           ['library', 'inventory_2', 'Biblioteca'],
           ['voting', 'how_to_vote', 'Votações'],
+          ['prizes', 'redeem', 'Prêmio'],
         ].map(([key, icon, label]) => (
           <button
             key={key}
@@ -151,7 +153,8 @@ export default function AdminVipSection({ admin }) {
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4">
+      {vipTab === 'prizes' && <div role="tabpanel" aria-label="Prêmio"><AdminVipPrizes accessToken={admin.accessToken} /></div>}
+      <div className={vipTab === 'prizes' ? 'hidden' : 'grid grid-cols-1 gap-4'}>
         <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-3xl bg-gradient-to-br from-cyan-500/15 via-cyan-400/8 to-transparent ring-1 ring-cyan-400/20 p-4 shadow-[0_12px_40px_rgba(6,182,212,0.08)]">
             <div className="text-[11px] uppercase tracking-[0.18em] text-cyan-200/80">

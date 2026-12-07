@@ -154,6 +154,7 @@ async function couponAlreadyUsedByCpf(sb, { couponCode, cpf }) {
 }
 
 async function ensureCouponCpfAllowed(sb, { coupon, currentUser }) {
+  if (coupon.source === 'vip_present_d20' && String(coupon.user_id) !== String(currentUser.id)) return { ok: false, status: 403, error: 'Este cupom VIP pertence a outra conta.' };
   const currentCpf = await getUserCpf(sb, currentUser.id);
   if (!currentCpf) return { ok: false, status: 400, error: "Complete seu CPF no perfil para usar cupom." };
 
